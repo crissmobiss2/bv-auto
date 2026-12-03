@@ -41,9 +41,10 @@ export default function BookPage() {
   const [error, setError] = useState("");
   const [shopPhone, setShopPhone] = useState<string | null>(null);
   const [shopName, setShopName] = useState("");
+  const [shopLocation, setShopLocation] = useState("");
   useEffect(() => {
     openedAt.current = Date.now();
-    fetch(`/api/shop-info${shopParam() ? `?shop=${encodeURIComponent(shopParam()!)}` : ""}`).then(r => r.json()).then(d => { setShopPhone(d.phone || null); setShopName(d.name || ""); }).catch(() => {});
+    fetch(`/api/shop-info${shopParam() ? `?shop=${encodeURIComponent(shopParam()!)}` : ""}`).then(r => r.json()).then(d => { setShopPhone(d.phone || null); setShopName(d.name || ""); setShopLocation(d.location || ""); }).catch(() => {});
   }, []);
 
   const handleSubmit = async () => {
@@ -89,10 +90,14 @@ export default function BookPage() {
       <div className="text-center">
         <div className="bg-blue-900 text-white px-6 py-4 rounded-xl inline-block mb-4">
           <p className="text-xl font-bold">{shopName}</p>
-          <p className="text-blue-300 text-sm">Mobile Automotive Repair · Houston, TX</p>
+          <p className="text-blue-300 text-sm">
+            Mobile Automotive Repair{shopLocation ? ` · ${shopLocation}` : ""}
+          </p>
         </div>
         <h1 className="text-2xl font-bold text-gray-900">Request Service</h1>
-        <p className="text-gray-500 text-sm mt-1">We come to you — home, work, or anywhere in Houston</p>
+        <p className="text-gray-500 text-sm mt-1">
+          We come to you — home, work, or anywhere in {shopLocation || "the area"}
+        </p>
       </div>
 
       <Card>

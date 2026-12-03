@@ -15,6 +15,7 @@ const updateShopSchema = z.object({
   taxRate: z.coerce.number().min(0).max(100).optional(),
   laborRate: z.coerce.number().min(0).optional(),
   partsMarkup: z.coerce.number().min(0).optional(),
+  laborTaxable: z.boolean().optional(),
   logoUrl: z.string().nullable().optional(),
   googleReviewUrl: z.string().nullable().optional(),
   isActive: z.boolean().optional(),

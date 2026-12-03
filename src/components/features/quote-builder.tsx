@@ -68,7 +68,26 @@ export function QuoteBuilder({ job }: { job: Job }) {
   const [aiError, setAiError] = useState("");
   const [shopLaborRate, setShopLaborRate] = useState(105);
   const [defaultPartsMarkup, setDefaultPartsMarkup] = useState(40);
+  const [laborTaxable, setLaborTaxable] = useState(false);
   const [showPartsSearch, setShowPartsSearch] = useState(false);
+  const [delivery, setDelivery] = useState<{ approvalUrl: string; emailStatus?: string; smsStatus?: string } | null>(null);
+  const [emailDraft, setEmailDraft] = useState("");
+
+  const deliveryReason = (() => {
+    if (!delivery) return "";
+    const reasons: string[] = [];
+    const explain = (status: string | undefined, channel: "email" | "text") => {
+      if (status === "no_contact") return `the customer has no ${channel === "email" ? "email" : "phone"} on file`;
+      if (status === "not_configured") return `${channel === "email" ? "email" : "text"} sending isn't set up`;
+      if (status === "failed") return `${channel} failed to send`;
+      return null;
+    };
+    const email = explain(delivery.emailStatus, "email");
+    const sms = explain(delivery.smsStatus, "text");
+    if (email) reasons.push(email);
+    if (sms) reasons.push(sms);
+    return reasons.length ? reasons.join(" and ") : "no delivery method succeeded";
+  })();
 
   const addPartsFromCatalog = (parts: PickedPart[]) => {
     setItems((prev) => [
@@ -80,7 +99,7 @@ export function QuoteBuilder({ job }: { job: Job }) {
         quantity: p.quantity,
         unitPrice: p.unitPrice,
         markup: p.markup,
-        taxable: isTaxableLineItem("PART"),
+        taxable: isTaxableLineItem("PART", laborTaxable),
         total: calculateLineItemTotal(p.quantity, p.unitPrice, p.markup),
       })),
     ]);
@@ -90,6 +109,7 @@ export function QuoteBuilder({ job }: { job: Job }) {
     axios.get("/api/shops/settings").then(({ data }) => {
       setShopLaborRate(data.laborRate || 105);
       setDefaultPartsMarkup(data.partsMarkup ?? 40);
+      setLaborTaxable(Boolean(data.laborTaxable));
       // Only set tax rate for new quotes (not yet saved). The shop rate is a
       // percentage, e.g. 10.5 for 10.5%.
       if (!quote) setTaxRate(Number(data.taxRate) > 0 ? Number(data.taxRate) : DEFAULT_TAX_RATE_PERCENT);
@@ -111,15 +131,15 @@ export function QuoteBuilder({ job }: { job: Job }) {
       const newItems: LineItem[] = [
         ...(data.laborItems || []).map((l: { description: string; hours: number; unitPrice: number; total: number }) => ({
           type: "LABOR", description: l.description, quantity: l.hours,
-          unitPrice: l.unitPrice, taxable: isTaxableLineItem("LABOR"), total: l.total,
+          unitPrice: l.unitPrice, taxable: isTaxableLineItem("LABOR", laborTaxable), total: l.total,
         })),
         ...(data.partItems || []).map((p: { description: string; partNumber?: string; quantity: number; unitPrice: number; total: number }) => ({
           type: "PART", description: p.description, partNumber: p.partNumber,
-          quantity: p.quantity, unitPrice: p.unitPrice, taxable: isTaxableLineItem("PART"), total: p.total,
+          quantity: p.quantity, unitPrice: p.unitPrice, taxable: isTaxableLineItem("PART", laborTaxable), total: p.total,
         })),
         ...(data.shopSupplies ? [{
           type: "SHOP_SUPPLY", description: "Shop Supplies", quantity: 1,
-          unitPrice: data.shopSupplies, taxable: isTaxableLineItem("SHOP_SUPPLY"), total: data.shopSupplies,
+          unitPrice: data.shopSupplies, taxable: isTaxableLineItem("SHOP_SUPPLY", laborTaxable), total: data.shopSupplies,
         }] : []),
       ];
       setItems(newItems);
@@ -145,7 +165,7 @@ export function QuoteBuilder({ job }: { job: Job }) {
     const item = updated[index];
     // Sales tax follows the line type: parts are taxable, labor is not.
     if (field === "type") {
-      item.taxable = isTaxableLineItem(String(value));
+      item.taxable = isTaxableLineItem(String(value), laborTaxable);
       // Auto-apply the shop's default markup when a line becomes a parts-type item.
       if (MARKUP_TYPES.includes(String(value)) && !item.markup) {
         item.markup = defaultPartsMarkup;
@@ -161,7 +181,7 @@ export function QuoteBuilder({ job }: { job: Job }) {
   };
 
   const subtotal = roundMoney(items.filter(i => i.type !== "DISCOUNT").reduce((s, i) => s + i.total, 0));
-  const { taxAmount } = calculateSalesTax(items, taxRate);
+  const { taxAmount } = calculateSalesTax(items, taxRate, laborTaxable);
   const total = roundMoney(subtotal + taxAmount);
 
   const saveMutation = useMutation({
@@ -198,23 +218,36 @@ export function QuoteBuilder({ job }: { job: Job }) {
     mutationFn: () => axios.post(`/api/quotes/${quote!.id}/send`),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["job", job.id] });
-      if (res.data.approvalUrl) {
-        navigator.clipboard?.writeText(res.data.approvalUrl).catch(() => null);
-        const via = [res.data.emailSent && "email", res.data.smsSent && "text"].filter(Boolean).join(" and ");
-        const reason = (channel: string, status?: string) =>
-          status === "failed" ? `${channel} failed to send (provider error)`
-          : status === "not_configured" ? `${channel} isn't set up`
-          : status === "no_contact" ? `customer has no ${channel === "Email" ? "email" : "phone"} on file`
-          : null;
-        const reasons = [reason("Email", res.data.emailStatus), reason("Text", res.data.smsStatus)].filter(Boolean).join("; ");
-        (via ? toast : toast.error)(
-          via
-            ? `Quote sent by ${via}. Approval link copied to clipboard:\n${res.data.approvalUrl}`
-            : `Quote NOT delivered: ${reasons || "no delivery method succeeded"}.\nThe approval link was copied to your clipboard. Send it to the customer yourself:\n${res.data.approvalUrl}`
-        );
+      const approvalUrl: string | undefined = res.data.approvalUrl;
+      if (!approvalUrl) return;
+      navigator.clipboard?.writeText(approvalUrl).catch(() => null);
+
+      const via = [res.data.emailSent && "email", res.data.smsSent && "text"].filter(Boolean).join(" and ");
+      if (via) {
+        setDelivery(null);
+        toast(`Quote sent by ${via}. Approval link copied to your clipboard.`);
+      } else {
+        // Keep the link on screen instead of flashing a long error toast.
+        setDelivery({ approvalUrl, emailStatus: res.data.emailStatus, smsStatus: res.data.smsStatus });
       }
     },
   });
+
+  const saveEmailMutation = useMutation({
+    mutationFn: (email: string) => axios.patch(`/api/customers/${job.customerId}`, { email }),
+    onSuccess: () => {
+      setEmailDraft("");
+      toast("Customer email saved — resending the quote");
+      queryClient.invalidateQueries({ queryKey: ["job", job.id] });
+      sendMutation.mutate();
+    },
+    onError: (e) => toast.error(
+      (e as { response?: { data?: { error?: string } } })?.response?.data?.error || "Could not save the customer's email",
+    ),
+  });
+
+  const quoteTaxesLabor = !!quote?.lineItems?.some((li) => li.taxable && li.type !== "PART");
+  const taxLabel = (labTax: boolean) => (labTax ? "parts & labor" : "parts only");
 
   if (quote && !editing) {
     return (
@@ -230,9 +263,9 @@ export function QuoteBuilder({ job }: { job: Job }) {
             }`}>{quote.status}</span>
           </div>
           <div className="flex gap-2">
-            {quote.status === "DRAFT" && (
-              <Button size="sm" variant="outline" onClick={() => sendMutation.mutate()}>
-                <Send className="h-4 w-4 mr-1" /> Send
+            {(quote.status === "DRAFT" || quote.status === "SENT") && (
+              <Button size="sm" variant="outline" onClick={() => sendMutation.mutate()} disabled={sendMutation.isPending}>
+                <Send className="h-4 w-4 mr-1" /> {quote.status === "SENT" ? "Resend" : "Send"}
               </Button>
             )}
             {(quote.status === "DRAFT" || quote.status === "SENT") && (
@@ -251,6 +284,55 @@ export function QuoteBuilder({ job }: { job: Job }) {
           </div>
         </CardHeader>
         <CardContent>
+          {delivery && (
+            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">
+              <p className="text-sm font-semibold text-amber-900">Saved as SENT — not delivered automatically</p>
+              <p className="text-xs text-amber-800">
+                The quote is saved and the approval link works, but {deliveryReason}. Copy the link below or text it to the
+                customer. Add their email in Customers and press Send again to deliver it automatically next time.
+              </p>
+              <div className="flex items-center gap-2">
+                <Input
+                  readOnly
+                  value={delivery.approvalUrl}
+                  className="h-8 text-xs"
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(delivery.approvalUrl).catch(() => null);
+                    toast("Approval link copied");
+                  }}
+                >
+                  Copy
+                </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <a href={delivery.approvalUrl} target="_blank" rel="noreferrer">Open</a>
+                </Button>
+              </div>
+              {delivery.emailStatus === "no_contact" && (
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="email"
+                    placeholder="customer@email.com"
+                    value={emailDraft}
+                    onChange={(e) => setEmailDraft(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!emailDraft.trim() || saveEmailMutation.isPending}
+                    onClick={() => saveEmailMutation.mutate(emailDraft.trim())}
+                  >
+                    {saveEmailMutation.isPending ? "Saving..." : "Save email & send"}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
           <div className="space-y-1">
             {quote.lineItems.map((li, i) => (
               <div key={i} className="flex justify-between text-sm py-1 border-b last:border-0">
@@ -265,7 +347,7 @@ export function QuoteBuilder({ job }: { job: Job }) {
           <div className="mt-4 space-y-1 text-sm">
             <div className="flex justify-between text-gray-600"><span>Subtotal</span><span>{formatCurrency(quote.subtotal)}</span></div>
             {Number(quote.taxAmount) > 0 && (
-              <div className="flex justify-between text-gray-600"><span>Sales tax (parts only, {Number(quote.taxRate)}%)</span><span>{formatCurrency(quote.taxAmount)}</span></div>
+              <div className="flex justify-between text-gray-600"><span>Sales tax ({taxLabel(quoteTaxesLabor)}, {Number(quote.taxRate)}%)</span><span>{formatCurrency(quote.taxAmount)}</span></div>
             )}
             <div className="flex justify-between font-bold text-base border-t pt-2 mt-2">
               <span>Total</span><span>{formatCurrency(quote.totalAmount)}</span>
@@ -376,11 +458,11 @@ export function QuoteBuilder({ job }: { job: Job }) {
         {/* Totals */}
         <div className="border-t pt-4 space-y-2">
           <div className="flex items-center gap-4 justify-end">
-            <Label className="text-sm">Sales tax (parts only)</Label>
+            <Label className="text-sm">Sales tax ({taxLabel(laborTaxable)})</Label>
             <span className="text-sm font-medium">{taxRate}%</span>
           </div>
           <p className="text-xs text-gray-500 text-right">
-            Rate comes from Shops &amp; Locations. Labor is not taxed.
+            Rate comes from Shops &amp; Locations. {laborTaxable ? "Labor and parts are taxed." : "Labor is not taxed."}
           </p>
           <div className="flex items-center gap-4 justify-end">
             <Label htmlFor="quote-deposit" className="text-sm">Deposit required ($)</Label>
@@ -398,7 +480,7 @@ export function QuoteBuilder({ job }: { job: Job }) {
           </div>
           <div className="text-sm space-y-1 text-right">
             <div className="flex justify-end gap-8"><span className="text-gray-500">Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
-            {taxAmount > 0 && <div className="flex justify-end gap-8"><span className="text-gray-500">Sales tax (parts only, {taxRate}%)</span><span>{formatCurrency(taxAmount)}</span></div>}
+            {taxAmount > 0 && <div className="flex justify-end gap-8"><span className="text-gray-500">Sales tax ({taxLabel(laborTaxable)}, {taxRate}%)</span><span>{formatCurrency(taxAmount)}</span></div>}
             <div className="flex justify-end gap-8 font-bold text-base border-t pt-2"><span>Total</span><span>{formatCurrency(total)}</span></div>
           </div>
         </div>

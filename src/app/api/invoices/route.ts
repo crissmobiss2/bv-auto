@@ -4,6 +4,7 @@ import { reconcileInvoice } from "@/lib/payments";
 import { requireAuth, apiError, apiSuccess, logAudit } from "@/lib/api-helpers";
 import { generateInvoiceNumber, withUniqueRetry } from "@/lib/utils";
 import { calculateSalesTax, isTaxableLineItem, roundMoney } from "@/lib/tax";
+import { getShopTaxPolicy } from "@/lib/shop";
 import { AuditAction, InvoiceStatus } from "@prisma/client";
 
 export async function GET(req: NextRequest) {
@@ -73,9 +74,10 @@ export async function POST(req: NextRequest) {
   if (existing) return apiError("Invoice already exists for this job");
 
   const quote = job.quote;
-  // Re-apply the shop's parts-only tax rule when converting a quote. This also
-  // corrects older quotes that were saved with labor marked taxable.
-  const { taxAmount } = calculateSalesTax(quote.lineItems, Number(quote.taxRate));
+  // Re-apply the shop's tax policy when converting a quote, so line flags always
+  // match the current labor-tax setting.
+  const { laborTaxable } = await getShopTaxPolicy();
+  const { taxAmount } = calculateSalesTax(quote.lineItems, Number(quote.taxRate), laborTaxable);
   const totalAmount = roundMoney(Number(quote.subtotal) + taxAmount);
 
   // Create invoice from approved quote
@@ -103,7 +105,7 @@ export async function POST(req: NextRequest) {
           unitPrice: li.unitPrice,
           markup: li.markup,
           discount: li.discount,
-          taxable: isTaxableLineItem(li.type),
+          taxable: isTaxableLineItem(li.type, laborTaxable),
           total: li.total,
           notes: li.notes,
         })),

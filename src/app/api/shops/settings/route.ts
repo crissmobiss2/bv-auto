@@ -13,13 +13,14 @@ export async function GET() {
   const shop = await prisma.shop.findFirst({
     where: { isActive: true },
     orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
-    select: { id: true, name: true, laborRate: true, taxRate: true, partsMarkup: true, phone: true, googleReviewUrl: true },
+    select: { id: true, name: true, laborRate: true, taxRate: true, partsMarkup: true, phone: true, googleReviewUrl: true, laborTaxable: true },
   });
 
   return apiSuccess({
     laborRate: shop ? Number(shop.laborRate) : 105,
-    taxRate: shopTaxRatePercent(shop?.taxRate), // stored as 0.105, return as 10.5
+    taxRate: shopTaxRatePercent(shop?.taxRate), // stored as 0.092, return as 9.2
     partsMarkup: shop ? Number(shop.partsMarkup) : 40, // stored as percent, e.g. 40 = 40%
+    laborTaxable: shop?.laborTaxable ?? false,
     shopName: shopDisplayName(shop?.name),
     shopPhone: shop?.phone ?? "",
     googleReviewUrl: shop?.googleReviewUrl ?? "",

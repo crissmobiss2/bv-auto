@@ -24,6 +24,6 @@ export async function GET(req: NextRequest) {
   const shop = own ? { id: own } : await resolvePublicShop(slug);
   if (slug && !shop) return NextResponse.json({ error: "Shop not found" }, { status: 404 });
   if (shop) enterShop(shop.id);
-  const { name, phone, email, logoUrl } = await getBranding();
-  return NextResponse.json({ name, phone, email, logoUrl });
+  const { name, phone, email, logoUrl, location, website } = await getBranding();
+  return NextResponse.json({ name, phone, email, logoUrl, location, website });
 }

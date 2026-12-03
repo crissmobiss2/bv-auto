@@ -52,6 +52,7 @@ export type InvoicePdfInvoice = {
     unitPrice: unknown;
     markup?: unknown;
     total: unknown;
+    taxable?: boolean;
   }[];
   payments: {
     method: string;
@@ -173,7 +174,7 @@ function InvoiceDocument({ invoice, brand }: { invoice: InvoicePdfInvoice; brand
           </View>
           {Number(invoice.taxAmount) > 0 ? (
             <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Sales tax (parts only, {Number(invoice.taxRate)}%)</Text>
+              <Text style={styles.totalLabel}>Sales tax ({invoice.lineItems?.some((line) => line.taxable && line.type !== "PART") ? "parts & labor" : "parts only"}, {Number(invoice.taxRate)}%)</Text>
               <Text>{formatCurrency(Number(invoice.taxAmount))}</Text>
             </View>
           ) : null}

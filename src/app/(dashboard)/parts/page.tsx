@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSession } from "next-auth/react";
 import axios from "axios";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,11 +12,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, TrendingUp, TrendingDown, DollarSign, ClipboardCopy, ExternalLink, ChevronDown, ChevronRight, ShoppingCart } from "lucide-react";
+import { Plus, TrendingUp, TrendingDown, DollarSign, ClipboardCopy, ExternalLink, ChevronDown, ChevronRight, ShoppingCart, Store } from "lucide-react";
 import Link from "next/link";
 import { formatCurrency, PART_STATUS_COLORS } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toaster";
+import { PARTS_MANAGEMENT_ROLES } from "@/lib/role-access";
 
 const PART_STATUSES = ["REQUESTED", "QUOTED", "ORDERED", "SHIPPED", "PICKED_UP", "RECEIVED", "INSTALLED", "RETURNED", "CREDITED", "CANCELLED"];
 const PO_STATUSES = ["DRAFT", "SENT", "CONFIRMED", "RECEIVED", "CANCELLED"];
@@ -56,6 +58,9 @@ type PurchaseOrder = {
 
 export default function PartsPage() {
   const queryClient = useQueryClient();
+  const { data: session } = useSession();
+  // Vendor accounts are office/purchasing data; technicians only see parts on their jobs.
+  const canManageParts = PARTS_MANAGEMENT_ROLES.includes((session?.user?.role || "").toUpperCase());
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [showVendor, setShowVendor] = useState(false);
   const emptyVendor = { name: "", contactName: "", phone: "", email: "", address: "", city: "", state: "", zip: "", accountNum: "", website: "" };
@@ -208,7 +213,7 @@ export default function PartsPage() {
         <TabsList>
           <TabsTrigger value="parts">Active Parts</TabsTrigger>
           <TabsTrigger value="orders">Purchase Orders ({purchaseOrders?.length || 0})</TabsTrigger>
-          <TabsTrigger value="vendors">Vendors ({vendors?.length || 0})</TabsTrigger>
+          {canManageParts && <TabsTrigger value="vendors">Vendors ({vendors?.length || 0})</TabsTrigger>}
           <TabsTrigger value="margin">Margin Tracker</TabsTrigger>
         </TabsList>
 
@@ -221,7 +226,7 @@ export default function PartsPage() {
                 {PART_STATUSES.map((s) => <SelectItem key={s} value={s}>{s.replace(/_/g, " ")}</SelectItem>)}
               </SelectContent>
             </Select>
-            {selectedParts.size > 0 && (
+            {selectedParts.size > 0 && canManageParts && (
               <Button
                 onClick={() => { setPoError(""); setOrderForm((f) => ({ ...f, vendorId: f.vendorId || "" })); setShowOrderDialog(true); }}
                 className="bg-blue-600 hover:bg-blue-700"
@@ -412,9 +417,21 @@ export default function PartsPage() {
         </TabsContent>
 
         <TabsContent value="vendors" className="mt-4 space-y-4">
-          <Button onClick={() => { setEditingVendor(null); setVendorForm(emptyVendor); setShowVendor(true); }}>
-            <Plus className="h-4 w-4 mr-2" /> Add Vendor
-          </Button>
+          {!canManageParts ? (
+            <Card><CardContent className="p-6 text-sm text-gray-500">Vendor accounts are managed by the office.</CardContent></Card>
+          ) : (
+            <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => { setEditingVendor(null); setVendorForm(emptyVendor); setShowVendor(true); }}>
+              <Plus className="h-4 w-4 mr-2" /> Add Vendor
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/vendors">
+                <Store className="h-4 w-4 mr-2" /> Add from US supplier directory
+              </Link>
+            </Button>
+            <p className="text-xs text-gray-500">AutoZone, O&rsquo;Reilly, NAPA, Advance, Worldpac and more — account numbers only, no API key.</p>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {vendors?.map((v: { id: string; name: string; contactName?: string; phone?: string; email?: string; accountNum?: string; website?: string }) => (
               <Card key={v.id}>
@@ -433,6 +450,8 @@ export default function PartsPage() {
               </Card>
             ))}
           </div>
+            </>
+          )}
         </TabsContent>
         <TabsContent value="margin" className="mt-4 space-y-4">
           {!marginData?.summary ? (

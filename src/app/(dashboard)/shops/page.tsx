@@ -17,12 +17,14 @@ import { shopTaxRatePercent } from "@/lib/tax";
 interface Shop {
   id: string; name: string; address?: string; city?: string; state?: string; zip?: string;
   phone?: string; email?: string; taxRate: number; laborRate: number; partsMarkup?: number;
+  laborTaxable?: boolean;
   googleReviewUrl?: string; isActive: boolean; isDefault: boolean; slug?: string | null;
 }
 
 const emptyForm = {
   name: "", address: "", city: "", state: "", zip: "", phone: "", email: "",
-  taxRate: "10.5", laborRate: "105", partsMarkup: "40", googleReviewUrl: "", isDefault: false,
+  taxRate: "9.2", laborRate: "105", partsMarkup: "40", laborTaxable: true,
+  googleReviewUrl: "", isDefault: false,
 };
 
 export default function ShopsPage() {
@@ -60,6 +62,7 @@ export default function ShopsPage() {
       state: shop.state || "", zip: shop.zip || "", phone: shop.phone || "",
       email: shop.email || "", taxRate: String(shopTaxRatePercent(shop.taxRate)),
       laborRate: String(shop.laborRate || "105"), partsMarkup: String(shop.partsMarkup ?? 40),
+      laborTaxable: Boolean(shop.laborTaxable),
       googleReviewUrl: shop.googleReviewUrl || "",
       isDefault: shop.isDefault,
     });
@@ -165,7 +168,7 @@ export default function ShopsPage() {
               <Input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1"><Label>State</Label><Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} placeholder="TX" maxLength={2} /></div>
+              <div className="space-y-1"><Label>State</Label><Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} placeholder="WA" maxLength={2} /></div>
               <div className="space-y-1"><Label>ZIP</Label><Input value={form.zip} onChange={e => setForm({ ...form, zip: e.target.value })} /></div>
             </div>
             <div className="space-y-1">
@@ -182,12 +185,18 @@ export default function ShopsPage() {
             </div>
             <div className="space-y-1">
               <Label>Tax Rate (%)</Label>
-              <Input type="number" step="0.01" value={form.taxRate} onChange={e => setForm({ ...form, taxRate: e.target.value })} placeholder="10.5" />
-              <p className="text-xs text-gray-500">Applied to parts only; labor is not taxed.</p>
+              <Input type="number" step="0.01" value={form.taxRate} onChange={e => setForm({ ...form, taxRate: e.target.value })} placeholder="9.2" />
+              <p className="text-xs text-gray-500">
+                Applied to {form.laborTaxable ? "parts and labor" : "parts only"}. Bremerton, WA is 9.2%.
+              </p>
             </div>
             <div className="space-y-1">
               <Label>Parts Markup (%)</Label>
               <Input type="number" step="1" min="0" value={form.partsMarkup} onChange={e => setForm({ ...form, partsMarkup: e.target.value })} placeholder="40" />
+            </div>
+            <div className="col-span-2 flex items-center gap-2">
+              <input type="checkbox" id="laborTaxable" checked={form.laborTaxable} onChange={e => setForm({ ...form, laborTaxable: e.target.checked })} />
+              <Label htmlFor="laborTaxable">Tax labor as well (required in Washington)</Label>
             </div>
             <div className="col-span-2 space-y-1">
               <Label>Google Review URL</Label>

@@ -30,6 +30,7 @@ export async function POST(req: NextRequest) {
       taxRate: body.taxRate != null ? Number(body.taxRate) / 100 : 0,
       laborRate: body.laborRate ? Number(body.laborRate) : 0,
       partsMarkup: body.partsMarkup != null ? Number(body.partsMarkup) : 40,
+      laborTaxable: body.laborTaxable === true || body.laborTaxable === "true",
       googleReviewUrl: body.googleReviewUrl,
       isDefault: true,
     };

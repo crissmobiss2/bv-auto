@@ -1,17 +1,21 @@
 import { createAnthropic } from "@/lib/ai-client";
 import { NextRequest } from "next/server";
 import { requireAuth, apiSuccess, apiError } from "@/lib/api-helpers";
+import { ESTIMATE_SUPPLIERS, findSupplier, type Supplier } from "@/lib/suppliers";
 
 const client = createAnthropic();
 
+const PARTSTECH_BASE = (process.env.PARTSTECH_API_BASE_URL || "https://api.partstech.com").replace(/\/+$/, "");
+
 // Live PartsTech catalog — activates automatically when PARTSTECH_API_KEY is set.
-// PartsTech aggregates NAPA, Worldpac, Advance, O'Reilly and 4000+ suppliers under
-// one API (docs: api.partstech.com). Tune the endpoint/body to your account tier.
+// PartsTech aggregates the national chains and jobbers under one API
+// (docs: api.partstech.com), so AutoZone, O'Reilly, NAPA, Advance, Carquest and
+// Worldpac results all come back labelled with the supplier they belong to.
 async function searchPartsTech(query: string, year: string, make: string, model: string) {
   const apiKey = process.env.PARTSTECH_API_KEY;
   if (!apiKey) return [];
 
-  const res = await fetch("https://api.partstech.com/catalog/v2/parts/search", {
+  const res = await fetch(`${PARTSTECH_BASE}/catalog/v2/parts/search`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -29,38 +33,41 @@ async function searchPartsTech(query: string, year: string, make: string, model:
 
   const data = await res.json();
   const parts = data?.parts || data?.results || data || [];
-  return (Array.isArray(parts) ? parts : []).slice(0, 20).map((p: Record<string, unknown>) => ({
-    partNumber: p.partNumber || p.part_number || "",
-    description: p.description || p.name || "",
-    brand: (p.brand as Record<string, string>)?.brandName || p.brand || "",
-    price: Number((p.pricing as Record<string, unknown>)?.list ?? p.price ?? 0),
-    coreCharge: Number(p.coreCharge ?? 0),
-    inStock: !!(p.inStock ?? p.quantity),
-    stockQty: Number(p.quantity ?? p.stockQty ?? 0),
-    location: p.supplierName || p.supplier || "",
-    condition: p.condition || "New",
-    warranty: p.warranty || "",
-    supplier: p.supplierName || "PartsTech",
-    live: true,
-  }));
+  return (Array.isArray(parts) ? parts : []).slice(0, 20).map((p: Record<string, unknown>) => {
+    const supplierName =
+      (p.supplierName as string) || (p.supplier as string) || ((p.location as Record<string, string>)?.name ?? "PartsTech");
+    return {
+      partNumber: p.partNumber || p.part_number || "",
+      description: p.description || p.name || "",
+      brand: (p.brand as Record<string, string>)?.brandName || p.brand || "",
+      price: Number((p.pricing as Record<string, unknown>)?.list ?? p.price ?? 0),
+      coreCharge: Number(p.coreCharge ?? 0),
+      inStock: !!(p.inStock ?? p.quantity),
+      stockQty: Number(p.quantity ?? p.stockQty ?? 0),
+      location: p.supplierName || p.supplier || "",
+      condition: p.condition || "New",
+      warranty: p.warranty || "",
+      supplier: supplierName,
+      supplierSlug: findSupplier(String(supplierName))?.slug ?? null,
+      estimated: false,
+      live: true,
+    };
+  });
 }
 
-// AI-estimated catalog fallback — used when no supplier API credentials are set.
-async function searchSupplier(supplier: string, query: string, year: string, make: string, model: string) {
-  // TODO: Replace with real supplier API calls when credentials are configured
-  // NAPA: POST https://api.napaonline.com/v1/parts/search
-  // Worldpac: POST https://speedDIAL.worldpac.com/api/v2/catalog/search
-  // Nexpart: GET https://api.nexpart.com/catalog/parts
-
-  // AI-powered parts lookup until real supplier API is connected
+// AI-estimated catalog fallback — used when no live supplier API credentials are set.
+// Every row is flagged `estimated: true` so the UI can require a human check before
+// the part is added to a job or an order.
+async function searchSupplier(supplier: Supplier, query: string, year: string, make: string, model: string) {
   if (!process.env.ANTHROPIC_API_KEY) return [];
 
   const message = await client.messages.create({
     model: "claude-haiku-4-5-20251001",
     max_tokens: 1000,
-    messages: [{
-      role: "user",
-      content: `You are a parts catalog for ${supplier}. Generate realistic parts lookup results.
+    messages: [
+      {
+        role: "user",
+        content: `You are a parts catalog for ${supplier.name}. Generate realistic parts lookup results.
 
 Vehicle: ${year} ${make} ${model}
 Part query: "${query}"
@@ -80,7 +87,8 @@ Return JSON array (max 4 results):
 }]
 
 Use realistic pricing and OEM-accurate part numbers. Only return the JSON array.`,
-    }],
+      },
+    ],
   });
 
   const text = (message.content[0] as { type: string; text: string }).text;
@@ -88,7 +96,19 @@ Use realistic pricing and OEM-accurate part numbers. Only return the JSON array.
   if (!match) return [];
 
   try {
-    return JSON.parse(match[0]).map((p: Record<string, unknown>) => ({ ...p, supplier }));
+    return JSON.parse(match[0])
+      // A guessed part number with a "?" (or none at all) is worse than no result:
+      // it ends up on a customer's estimate. Drop those rows.
+      .filter((p: Record<string, unknown>) => {
+        const partNumber = typeof p.partNumber === "string" ? p.partNumber.trim() : "";
+        return partNumber.length > 0 && !/\?/.test(`${partNumber} ${String(p.description ?? "")}`);
+      })
+      .map((p: Record<string, unknown>) => ({
+        ...p,
+        supplier: supplier.name,
+        supplierSlug: supplier.slug,
+        estimated: true,
+      }));
   } catch {
     return [];
   }
@@ -112,16 +132,10 @@ export async function GET(req: NextRequest) {
   let results: unknown[] = live;
 
   if (!live.length) {
-    const [napa, worldpac, oreilly] = await Promise.allSettled([
-      searchSupplier("NAPA Auto Parts", query, year, make, model),
-      searchSupplier("Worldpac", query, year, make, model),
-      searchSupplier("O'Reilly Auto Parts", query, year, make, model),
-    ]);
-    results = [
-      ...(napa.status === "fulfilled" ? napa.value : []),
-      ...(worldpac.status === "fulfilled" ? worldpac.value : []),
-      ...(oreilly.status === "fulfilled" ? oreilly.value : []),
-    ];
+    const settled = await Promise.allSettled(
+      ESTIMATE_SUPPLIERS.map((supplier) => searchSupplier(supplier, query, year, make, model)),
+    );
+    results = settled.flatMap((entry) => (entry.status === "fulfilled" ? entry.value : []));
   }
 
   if (!process.env.PARTSTECH_API_KEY && !process.env.ANTHROPIC_API_KEY) {
@@ -130,19 +144,22 @@ export async function GET(req: NextRequest) {
       query,
       vehicle: { year, make, model },
       live: false,
+      estimated: false,
       configured: false,
       note: "Parts search isn't set up yet. Add PARTSTECH_API_KEY (live catalog) or ANTHROPIC_API_KEY (estimates) to turn it on.",
     });
   }
 
+  const estimated = live.length === 0 && results.length > 0;
   return apiSuccess({
     configured: true,
     results,
     query,
     vehicle: { year, make, model },
     live: live.length > 0,
+    estimated,
     note: live.length
       ? "Live supplier catalog via PartsTech"
-      : "AI-estimated results — add PARTSTECH_API_KEY for live supplier pricing and stock",
+      : "AI-estimated results — verify the part number, price and stock at the supplier before ordering. Add PARTSTECH_API_KEY for live supplier pricing.",
   });
 }

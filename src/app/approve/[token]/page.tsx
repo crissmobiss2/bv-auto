@@ -25,6 +25,7 @@ export default function ApproveQuotePage() {
     staleTime: 10 * 60 * 1000,
   });
   const shopPhone = shopInfo?.phone as string | null | undefined;
+  const shopLocation = (shopInfo?.location as string | null | undefined) || null;
   const formatShopPhone = (p: string) => {
     const d = p.replace(/\D/g, "");
     return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p;
@@ -99,14 +100,17 @@ export default function ApproveQuotePage() {
   const shopName: string = quote.shopName || shopInfo?.name || "the shop";
   const isAlreadyActioned = ["APPROVED", "DECLINED"].includes(quote.status);
   const vehicle = quote.job?.vehicle;
+  const quoteTaxesLabor = quote.lineItems?.some((li: { taxable?: boolean; type?: string }) => li.taxable && li.type !== "PART");
 
   return (
     <div className="max-w-2xl mx-auto p-4 py-8 space-y-6">
       {/* Header */}
       <div className="text-center">
         <div className="bg-blue-900 text-white px-6 py-4 rounded-xl inline-block mb-4">
-          <p className="text-xl font-bold">{shopInfo?.name}</p>
-          <p className="text-blue-300 text-sm">Mobile Automotive Repair · Houston, TX</p>
+          <p className="text-xl font-bold">{shopInfo?.name || quote.shopName}</p>
+          <p className="text-blue-300 text-sm">
+            Mobile Automotive Repair{shopLocation ? ` · ${shopLocation}` : ""}
+          </p>
         </div>
         <h1 className="text-2xl font-bold text-gray-900">Your Estimate</h1>
         <p className="text-gray-500 text-sm font-mono">{quote.quoteNumber}</p>
@@ -157,7 +161,7 @@ export default function ApproveQuotePage() {
             </div>
             {Number(quote.taxAmount) > 0 && (
               <div className="flex justify-between text-gray-500">
-                <span>Sales tax (parts only, {Number(quote.taxRate)}%)</span>
+                <span>Sales tax ({quoteTaxesLabor ? "parts & labor" : "parts only"}, {Number(quote.taxRate)}%)</span>
                 <span>{formatCurrency(quote.taxAmount)}</span>
               </div>
             )}

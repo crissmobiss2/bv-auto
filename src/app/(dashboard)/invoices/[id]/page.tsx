@@ -352,7 +352,7 @@ export default function InvoiceDetailPage() {
             </div>
             {Number(invoice.taxAmount) > 0 && (
               <div className="flex justify-between text-gray-600">
-                <span>Sales tax (parts only, {Number(invoice.taxRate)}%)</span><span>{formatCurrency(invoice.taxAmount)}</span>
+                <span>Sales tax ({invoice.lineItems?.some((li: { taxable?: boolean; type?: string }) => li.taxable && li.type !== "PART") ? "parts & labor" : "parts only"}, {Number(invoice.taxRate)}%)</span><span>{formatCurrency(invoice.taxAmount)}</span>
               </div>
             )}
             {Number(invoice.discountAmount) > 0 && (

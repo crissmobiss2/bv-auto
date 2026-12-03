@@ -23,8 +23,11 @@ describe("role access policy", () => {
     expect(isTechnicianApiBlocked("/api/shops/settings")).toBe(false);
   });
 
-  it("blocks technician checkout and keeps destructive CRM/parts actions with the office", () => {
+  it("keeps technician checkout and vendor admin in the office", () => {
     expect(isTechnicianApiBlocked("/api/stripe/checkout")).toBe(true);
+    expect(isTechnicianApiBlocked("/api/vendors")).toBe(true);
+    expect(isTechnicianApiBlocked("/api/suppliers")).toBe(true);
+    expect(isTechnicianPageBlocked("/vendors")).toBe(true);
     expect(CUSTOMER_MANAGEMENT_ROLES).not.toContain("TECHNICIAN");
     expect(CUSTOMER_MANAGEMENT_ROLES).toContain("ADMIN");
     expect(CUSTOMER_MANAGEMENT_ROLES).toContain("SERVICE_ADVISOR");

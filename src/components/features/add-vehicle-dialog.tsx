@@ -240,7 +240,7 @@ export function AddVehicleDialog({ open, onOpenChange, customerId, onSuccess, in
 
           <div className="space-y-1">
             <Label className="text-xs">Plate State</Label>
-            <Input autoCapitalize="characters" autoCorrect="off" spellCheck={false} placeholder="TX" maxLength={2} value={form.plateState} onChange={set("plateState")} />
+            <Input autoCapitalize="characters" autoCorrect="off" spellCheck={false} placeholder="WA" maxLength={2} value={form.plateState} onChange={set("plateState")} />
           </div>
 
           <div className="space-y-1">

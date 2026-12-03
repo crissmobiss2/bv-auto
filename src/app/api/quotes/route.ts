@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth, apiError, apiSuccess, logAudit } from "@/lib/api-helpers";
 import { generateQuoteNumber, calculateLineItemTotal, withUniqueRetry } from "@/lib/utils";
 import { DEFAULT_TAX_RATE_PERCENT, isTaxableLineItem } from "@/lib/tax";
+import { getShopTaxPolicy } from "@/lib/shop";
 import { z } from "zod";
 import { AuditAction, LineItemType } from "@prisma/client";
 
@@ -86,10 +87,11 @@ export async function POST(req: NextRequest) {
   if (existing) return apiError("Quote already exists for this job");
 
   // Calculate totals
+  const { laborTaxable } = await getShopTaxPolicy();
   const lineItemsWithTotals = parsed.data.lineItems.map((li) => ({
     ...li,
-    // Sales tax is parts-only for this shop; do not trust a client flag for labor.
-    taxable: isTaxableLineItem(li.type),
+    // The shop's tax policy decides whether labor is taxed; never trust a client flag.
+    taxable: isTaxableLineItem(li.type, laborTaxable),
     total: calculateLineItemTotal(li.quantity, li.unitPrice, li.markup, li.discount),
   }));
 

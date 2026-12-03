@@ -9,7 +9,7 @@ import {
   Smartphone, Boxes, CalendarCheck, Brain, BookOpen, CalendarDays,
   LayoutGrid, Building2, Megaphone, ShoppingCart, Timer, Star, MapPin,
   Calendar, TrendingUp, DollarSign, MessageSquare, ChevronDown, ChevronUp,
-  Briefcase, HelpCircle,
+  Briefcase, HelpCircle, Store,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
@@ -66,6 +66,7 @@ const SECTIONS: NavSection[] = [
     items: [
       { name: "Parts",        href: "/parts",        icon: Package,     roles: null },
       { name: "Parts Search", href: "/parts-search", icon: ShoppingCart,roles: null },
+      { name: "Vendors",      href: "/vendors",      icon: Store,       roles: null },
       { name: "Inventory",    href: "/inventory",    icon: Boxes,       roles: ["ADMIN","DISPATCHER","PARTS_COORDINATOR"] },
       { name: "Price Book",   href: "/price-book",   icon: BookOpen,    roles: ["ADMIN","DISPATCHER"] },
     ],

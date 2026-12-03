@@ -1115,6 +1115,8 @@ model Shop {
   taxRate         Decimal  @default(0) @db.Decimal(5, 4)
   laborRate       Decimal  @default(0) @db.Decimal(10, 2)
   partsMarkup     Decimal  @default(40) @db.Decimal(5, 2)
+  // Washington taxes labor too; parts-only shops leave this false.
+  laborTaxable    Boolean  @default(false)
   logoUrl         String?
   googleReviewUrl String?
   isActive        Boolean  @default(true)

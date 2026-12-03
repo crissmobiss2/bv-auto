@@ -74,6 +74,7 @@ export const TECH_BLOCKED_API_PREFIXES = [
   "/api/integrations",
   "/api/purchase-orders",
   "/api/vendors",
+  "/api/suppliers",
 ];
 
 export const TECH_BLOCKED_PAGE_PREFIXES = [
@@ -93,6 +94,7 @@ export const TECH_BLOCKED_PAGE_PREFIXES = [
   "/quotes",
   "/invoices",
   "/users",
+  "/vendors",
 ];
 
 // Only office roles may see customer revenue, invoice history and CLV.

@@ -177,7 +177,7 @@ export default function FleetPage() {
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label>State</Label>
-                <Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} placeholder="TX" maxLength={2} />
+                <Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} placeholder="WA" maxLength={2} />
               </div>
               <div className="space-y-1">
                 <Label>ZIP</Label>

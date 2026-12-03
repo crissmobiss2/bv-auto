@@ -11,27 +11,24 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, Package, ShoppingCart, CheckCircle, XCircle, Loader2, Zap, Check, ExternalLink, Info } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { ESTIMATE_SUPPLIERS, buildSupplierSearchUrl } from "@/lib/suppliers";
 
 interface PartResult {
-  supplier: string; partNumber: string; description: string; brand: string;
+  supplier: string; supplierSlug?: string | null; partNumber: string; description: string; brand: string;
   price: number; coreCharge: number; inStock: boolean; stockQty: number;
-  location: string; condition: string; warranty: string;
-}
-
-function supplierSearchUrl(supplier: string, q: string): string | null {
-  const query = encodeURIComponent(q);
-  if (supplier.includes("NAPA")) return `https://www.napaonline.com/en/search?text=${query}`;
-  if (supplier.includes("O'Reilly") || supplier.includes("O’Reilly")) return `https://www.oreillyauto.com/search?q=${query}`;
-  if (supplier.includes("AutoZone")) return `https://www.autozone.com/searchresult?searchText=${query}`;
-  if (supplier.includes("Worldpac")) return `https://speeddial.worldpac.com`;
-  return null;
+  location: string; condition: string; warranty: string; estimated?: boolean;
 }
 
 const SUPPLIER_COLORS: Record<string, string> = {
   "NAPA Auto Parts": "bg-yellow-100 text-yellow-800 border-yellow-200",
   "Worldpac": "bg-blue-100 text-blue-800 border-blue-200",
-  "O&rsquo;Reilly Auto Parts": "bg-red-100 text-red-800 border-red-200",
+  "O'Reilly Auto Parts": "bg-red-100 text-red-800 border-red-200",
+  "AutoZone": "bg-orange-100 text-orange-800 border-orange-200",
+  "Advance Auto Parts": "bg-indigo-100 text-indigo-800 border-indigo-200",
+  "Carquest": "bg-teal-100 text-teal-800 border-teal-200",
 };
+
+const ESTIMATE_SUPPLIER_NAMES = ESTIMATE_SUPPLIERS.map((s) => s.name);
 
 export default function PartsSearchPage() {
   const [form, setForm] = useState({ year: "", make: "", model: "", q: "" });
@@ -39,8 +36,10 @@ export default function PartsSearchPage() {
   const [cartItems, setCartItems] = useState<PartResult[]>([]);
   const [note, setNote] = useState("");
   const [configured, setConfigured] = useState(true);
+  const [estimated, setEstimated] = useState(false);
   const [selectedJobId, setSelectedJobId] = useState<string>("");
   const [orderDone, setOrderDone] = useState(false);
+  const [verifiedEstimates, setVerifiedEstimates] = useState(false);
 
   // Fetch open jobs so tech can attach parts order to a job
   const { data: jobsData } = useQuery({
@@ -63,6 +62,8 @@ export default function PartsSearchPage() {
       setResults(data.results || []);
       setNote(data.note || "");
       setConfigured(data.configured !== false);
+      setEstimated(data.estimated === true);
+      setVerifiedEstimates(false);
     },
   });
 
@@ -93,6 +94,7 @@ export default function PartsSearchPage() {
     onSuccess: () => {
       setCartItems([]);
       setSelectedJobId("");
+      setVerifiedEstimates(false);
       setOrderDone(true);
       setTimeout(() => setOrderDone(false), 4000);
     },
@@ -151,7 +153,7 @@ export default function PartsSearchPage() {
             </div>
           </div>
           {note && (
-            <div className="flex items-start gap-2 text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded p-2">
+            <div className={`flex items-start gap-2 text-xs rounded p-2 border ${estimated ? "text-amber-700 bg-amber-50 border-amber-200" : "text-blue-700 bg-blue-50 border-blue-200"}`}>
               <Zap className="h-3 w-3 mt-0.5 flex-shrink-0" />
               <span>{note}</span>
             </div>
@@ -179,18 +181,23 @@ export default function PartsSearchPage() {
             <div className="p-12 text-center text-gray-400 border-2 border-dashed rounded-lg">
               <Package className="h-12 w-12 mx-auto mb-3 opacity-20" />
               <p className="font-medium">Search for a part to see results</p>
-              <p className="text-sm mt-1">AI-generated estimates across NAPA, Worldpac, and O&rsquo;Reilly will appear here</p>
+              <p className="text-sm mt-1">Search across {ESTIMATE_SUPPLIER_NAMES.join(", ")} to compare pricing</p>
             </div>
           )}
 
           {results.length > 0 && (
             <div className="space-y-2">
-              <div className="flex items-start gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
+              <div className={`flex items-start gap-2 text-xs rounded p-2 border ${estimated ? "text-amber-700 bg-amber-50 border-amber-200" : "text-green-700 bg-green-50 border-green-200"}`}>
                 <Info className="h-3 w-3 mt-0.5 flex-shrink-0" />
-                <span>{results.length} AI-estimated results — pricing/stock are estimates, not live catalog data. Use &quot;Check live&quot; to order at the supplier site.</span>
+                <span>
+                  {estimated
+                    ? `${results.length} AI-estimated results — part numbers, pricing and stock are guesses, not live catalog data. Check each one at the supplier before ordering.`
+                    : `${results.length} live results from suppliers you buy from — verify stock and price at checkout.`}
+                </span>
               </div>
               {results.map((part, i) => {
                 const inCart = cartItems.some(c => c.partNumber === part.partNumber && c.supplier === part.supplier);
+                const liveUrl = buildSupplierSearchUrl(part.supplierSlug || part.supplier, part.partNumber);
                 return (
                   <Card key={i} className={`transition-all ${inCart ? "border-green-300 bg-green-50" : ""}`}>
                     <CardContent className="p-4">
@@ -198,6 +205,7 @@ export default function PartsSearchPage() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap mb-1">
                             <Badge className={`text-xs ${SUPPLIER_COLORS[part.supplier] || "bg-gray-100 text-gray-700"}`}>{part.supplier}</Badge>
+                            {part.estimated && <Badge className="text-xs bg-amber-100 text-amber-800 border-amber-200">AI estimate</Badge>}
                             <span className="font-mono text-sm font-bold">{part.partNumber}</span>
                             <span className="text-sm text-gray-600">{part.brand}</span>
                           </div>
@@ -210,8 +218,8 @@ export default function PartsSearchPage() {
                             <span>{part.condition}</span>
                             <span>{part.warranty}</span>
                             {part.location && <span>📍 {part.location}</span>}
-                            {supplierSearchUrl(part.supplier, part.partNumber) && (
-                              <a href={supplierSearchUrl(part.supplier, part.partNumber)!} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline flex items-center gap-1">
+                            {liveUrl && (
+                              <a href={liveUrl} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline flex items-center gap-1">
                                 <ExternalLink className="h-3 w-3" /> Check live at {part.supplier}
                               </a>
                             )}
@@ -286,6 +294,18 @@ export default function PartsSearchPage() {
                     </Select>
                   </div>
 
+                  {cartItems.some((p) => p.estimated) && (
+                    <label className="flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={verifiedEstimates}
+                        onChange={(e) => setVerifiedEstimates(e.target.checked)}
+                      />
+                      <span>I checked these part numbers, prices and stock at the supplier (these results are AI estimates, not live catalog data).</span>
+                    </label>
+                  )}
+
                   {orderMutation.isError && (
                     <p className="text-xs text-red-600">{(orderMutation.error as Error).message}</p>
                   )}
@@ -293,7 +313,7 @@ export default function PartsSearchPage() {
                   <Button
                     className="w-full bg-green-600 hover:bg-green-700"
                     onClick={() => orderMutation.mutate()}
-                    disabled={!selectedJobId || orderMutation.isPending}
+                    disabled={!selectedJobId || orderMutation.isPending || (cartItems.some((p) => p.estimated) && !verifiedEstimates)}
                   >
                     {orderMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                     {selectedJobId ? "Add Parts to Job" : "Select a Job First"}

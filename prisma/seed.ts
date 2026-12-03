@@ -18,10 +18,15 @@ async function main() {
       data: {
         name: "B&V Mobile Mechanic",
         slug: "bv-mobile-mechanic",
-        email: "service@bvauto.com",
-        city: "Houston",
-        state: "TX",
-        taxRate: 0.105,
+        email: "bandvmobilemechanic@gmail.com",
+        phone: "(360) 593-5691",
+        address: "Bremerton, WA",
+        city: "Bremerton",
+        state: "WA",
+        // Bremerton, WA combined sales tax (WA DOR, Oct-Dec 2026): 9.2%.
+        // Washington taxes labor, so service lines are taxable too.
+        taxRate: 0.092,
+        laborTaxable: true,
         laborRate: 105,
         isDefault: true,
       },
@@ -32,8 +37,25 @@ async function main() {
     if (shop.name === "My Shop" || shop.name === "B&V Mobile Auto") {
       updates.name = "B&V Mobile Mechanic";
     }
-    if ([0, 0.0825, 8.25].includes(Number(shop.taxRate))) {
-      updates.taxRate = 0.105;
+    // Older seeds placed the shop in Houston, TX.
+    const legacyLocation = !shop.city || shop.city === "Houston" || shop.state === "TX";
+    if (legacyLocation) {
+      updates.city = "Bremerton";
+      updates.state = "WA";
+      updates.address = "Bremerton, WA";
+    }
+    // Washington requires sales tax on labor.
+    if (shop.state === "WA" || updates.state === "WA") {
+      updates.laborTaxable = true;
+    }
+    if (!shop.phone || ["5551234567", "5552345678"].includes(shop.phone.replace(/\D/g, ""))) {
+      updates.phone = "(360) 593-5691";
+    }
+    if (!shop.email || shop.email === "service@bvauto.com") {
+      updates.email = "bandvmobilemechanic@gmail.com";
+    }
+    if ([0, 0.0825, 8.25, 0.105].includes(Number(shop.taxRate))) {
+      updates.taxRate = 0.092;
     }
     if (Number(shop.laborRate) === 0) {
       updates.laborRate = 105;
@@ -81,33 +103,29 @@ async function main() {
 
   console.log("Shop and users created.");
 
-  // Create real parts vendors
+  // Create real parts vendors. Names must match src/lib/suppliers.ts so the
+  // supplier directory recognises them; contact details are filled in per shop.
   await prisma.partsVendor.upsert({
     where: { id: "vendor-autozone" },
-    update: {},
+    update: { website: "https://www.autozonepro.com" },
     create: {
       id: "vendor-autozone",
       name: "AutoZone",
-      contactName: "Parts Counter",
-      phone: "5551234567",
-      email: "parts@autozone.local",
-      city: "Houston",
-      state: "TX",
-      accountNum: "AZ-78234",
+      contactName: "Local commercial counter",
+      website: "https://www.autozonepro.com",
+      notes: "Order through AutoZonePro.com with the shop's commercial account number.",
     },
   });
 
   await prisma.partsVendor.upsert({
     where: { id: "vendor-oreilly" },
-    update: {},
+    update: { website: "https://www.oreillypro.com" },
     create: {
       id: "vendor-oreilly",
       name: "O'Reilly Auto Parts",
-      contactName: "Will S.",
-      phone: "5552345678",
-      city: "Houston",
-      state: "TX",
-      accountNum: "OR-55123",
+      contactName: "Local commercial counter",
+      website: "https://www.oreillypro.com",
+      notes: "Order through O'Reilly Pro (also signs in through Nexpart).",
     },
   });
 
@@ -121,11 +139,11 @@ async function main() {
       key: "business",
       value: {
         name: "B&V Mobile Mechanic",
-        phone: "",
-        email: "service@bvauto.com",
-        address: "Houston, TX",
-        taxRate: 10.5,
-        laborRate: 85,
+        phone: "(360) 593-5691",
+        email: "bandvmobilemechanic@gmail.com",
+        address: "Bremerton, WA",
+        taxRate: 9.2,
+        laborRate: 105,
       },
       description: "Business configuration",
     },
