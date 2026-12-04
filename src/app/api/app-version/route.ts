@@ -17,7 +17,10 @@ export async function GET(req: NextRequest) {
       downloadUrl: downloadUrl.toString(),
       playStoreUrl: "https://play.google.com/store/apps/details?id=com.bvauto.app",
       appStoreUrl: "https://apps.apple.com/app/bv-auto/id0000000000",
-      releaseNotes: "Security updates, technician inspection fix, manual quote approval links, admin password reset, and shop timezone fix.",
+      releaseNotes:
+        "Parts vendor directory (AutoZone, O'Reilly, NAPA, Advance, Carquest, Worldpac and more), manual part entry in quotes, " +
+        "live parts search safeguards, corrected Washington sales tax (9.2% with labor taxed), " +
+        "B&V Mobile Mechanic Kitsap/Bremerton branding and contact details, and clearer quote delivery with resend.",
       forceUpdate: false,
     },
     { headers: { "Cache-Control": "no-store" } },

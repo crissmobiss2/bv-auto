@@ -1,7 +1,7 @@
 {
-  "versionCode": 9,
-  "versionName": "1.8",
-  "apkSha256": "bbe53ac31295a8ec6dd7b9fdfaba47de975c6b4dc793ec6ed932fe745c1d7989",
+  "versionCode": 10,
+  "versionName": "1.9",
+  "apkSha256": "d393fa7c00c01fb405d2d4c41cbecf7aaa1a650daf27b3576191d3a83bd13397",
   "signerCertSha256": "8e313beb1627c9a4f407e6159adc33d54fcf4061f9f5aaa71e982cee3c7cf34e",
   "requiresReinstallBelow": 8
 }
