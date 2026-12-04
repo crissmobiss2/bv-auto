@@ -45,3 +45,17 @@ Commercial portals: AutoZonePro.com, O'ReillyPro.com (also reachable through Nex
 In the quote builder's **Find Parts** dialog, shelf stock is always searched first, and **Add a part manually** (description, part number, store cost, quantity) works with or without any API key. Line items store cost *before* markup — the quote applies the shop's parts markup once.
 
 Adding a vendor never needs a key. Live pricing needs PartsTech (or a supplier-issued API such as a Worldpac speedDIAL API token, which is not wired yet).
+
+## Why there is no API key in the Nexpart shop login
+
+The Nexpart / AutoZone shop login (e.g. `3501410.nexpart.com`, the AutoZone seller on Nexpart) is an ordering front-end, not a developer portal. Signed in as a shop user it exposes Saved Orders, Activity Dashboard, Account/User Profile, Order Notifications, Repair Subscription and Site Options — there is no API, integration or token screen. Account Profile is additionally manager-mode only and covers contact details, password and "computer system type".
+
+Programmatic catalog/ordering access is arranged at partner level:
+
+- **PartsTech** — what this app already supports (`PARTSTECH_API_KEY`, api.partstech.com). Aggregates AutoZone Pro, O'Reilly, NAPA, Advance, Carquest, Worldpac and more; commercial signup required.
+- **Nexpart / WHI Solutions** (an eBay company) — Nexpart integrations are certified shop-management-system partnerships; credentials are issued through that program, never self-service.
+- **AutoZone electronic ordering** — electronic.ordering@autozone.com / 1-866-853-6459; AutoZone integrates with ALLDATA, Mitchell, ProTractor, R.O. Writer, Vast and similar systems.
+- **Worldpac speedDIAL** — the one self-service credential path: a Worldpac account can create an API token under Settings → API Tokens (not wired yet).
+
+Never commit supplier logins or store site passwords in the app; a vendor record holds only the shop's account number.
+
